@@ -1,0 +1,21 @@
+# Data — real cell images are large, never commit them
+device/data/
+*.zip
+
+# Generated debug/preview images
+device/preview_*.png
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Node
+node_modules/
+dist/
+.env
+
+# Editor / OS
+.vscode/
+.DS_Store
