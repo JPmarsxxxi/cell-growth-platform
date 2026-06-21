@@ -4,6 +4,7 @@ device/data/
 
 # Generated debug/preview images
 device/preview_*.png
+device/validation_*.png
 
 # Python
 __pycache__/
@@ -15,6 +16,12 @@ venv/
 node_modules/
 dist/
 .env
+
+# Backend generated/runtime artifacts
+backend/dev.db
+backend/dev.db-journal
+backend/src/generated/
+backend/uploads/
 
 # Editor / OS
 .vscode/
