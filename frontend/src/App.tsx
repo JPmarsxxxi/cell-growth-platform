@@ -13,16 +13,24 @@ interface Reading {
 }
 
 const BACKEND = "http://localhost:3000"
-const PASSAGE_THRESHOLD = 35
+const PASSAGE_THRESHOLD = 34
 
 export default function App() {
   const [readings, setReadings] = useState<Reading[]>([])
 
   useEffect(() => {
     const fetchReadings = async () => {
-      const res = await fetch(`${BACKEND}/readings`)
-      const data: Reading[] = await res.json()
-      setReadings(data)
+      const res = await fetch(`${BACKEND}/graphql`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: `{
+            readings { id timestamp well confluence temperature co2 ph imageUrl }
+          }`,
+        }),
+      })
+      const json = await res.json()
+      setReadings(json.data.readings as Reading[])
     }
     fetchReadings()
     const interval = setInterval(fetchReadings, 2000)

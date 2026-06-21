@@ -3,6 +3,8 @@ import fs from "fs"
 import path from "path"
 import express from "express"
 import cors from "cors"
+import mqtt from "mqtt"
+import { createYoga, createSchema } from "graphql-yoga"
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3"
 import { PrismaClient } from "./generated/prisma/client"
 
@@ -20,6 +22,40 @@ fs.mkdirSync(UPLOADS_DIR, { recursive: true })
 // Allow the browser dashboard (different port) to call this API.
 app.use(cors())
 
+// --- GraphQL endpoint (one endpoint; client asks for exactly the fields it wants) ---
+const yoga = createYoga({
+  schema: createSchema({
+    typeDefs: /* GraphQL */ `
+      type Reading {
+        id: Int!
+        timestamp: String!
+        well: String!
+        confluence: Float!
+        temperature: Float!
+        co2: Float!
+        ph: Float!
+        imageUrl: String
+      }
+      type Query {
+        readings: [Reading!]!
+        readingsByWell(well: String!): [Reading!]!
+      }
+    `,
+    resolvers: {
+      Reading: {
+        timestamp: (r: { timestamp: Date }) => r.timestamp.toISOString(),
+      },
+      Query: {
+        readings: () => prisma.reading.findMany({ orderBy: { timestamp: "desc" } }),
+        readingsByWell: (_: unknown, args: { well: string }) =>
+          prisma.reading.findMany({ where: { well: args.well }, orderBy: { timestamp: "asc" } }),
+      },
+    },
+  }),
+  graphqlEndpoint: "/graphql",
+})
+app.use(yoga.graphqlEndpoint, yoga)
+
 // Allow larger JSON bodies so base64-encoded images fit.
 app.use(express.json({ limit: "15mb" }))
 
@@ -31,22 +67,37 @@ app.get("/health", (req, res) => {
   res.json({ status: "ok", message: "Backend is running" })
 })
 
-// POST /readings: device sends a reading (and optionally its image).
-app.post("/readings", async (req, res) => {
-  const { well, confluence, temperature, co2, ph, imageBase64, imageName } = req.body
-
-  // If an image was sent, decode and save it, then build its URL.
+// Shared: turn an incoming reading (from HTTP or MQTT) into a stored row.
+async function saveReading(data: any) {
+  const { well, confluence, temperature, co2, ph, imageBase64, imageName } = data
   let imageUrl: string | null = null
   if (imageBase64 && imageName) {
-    const buffer = Buffer.from(imageBase64, "base64")
-    fs.writeFileSync(path.join(UPLOADS_DIR, imageName), buffer)
+    fs.writeFileSync(path.join(UPLOADS_DIR, imageName), Buffer.from(imageBase64, "base64"))
     imageUrl = `/images/${imageName}`
   }
-
-  const reading = await prisma.reading.create({
+  return prisma.reading.create({
     data: { well, confluence, temperature, co2, ph, imageUrl },
   })
+}
+
+// POST /readings: device can send a reading over HTTP.
+app.post("/readings", async (req, res) => {
+  const reading = await saveReading(req.body)
   res.json(reading)
+})
+
+// MQTT: the device also publishes readings to a topic; we subscribe and store them.
+const mqttClient = mqtt.connect("mqtt://localhost:1883")
+mqttClient.on("connect", () => {
+  mqttClient.subscribe("mytos/readings")
+  console.log("Subscribed to 'mytos/readings' over MQTT")
+})
+mqttClient.on("message", async (_topic, payload) => {
+  try {
+    await saveReading(JSON.parse(payload.toString()))
+  } catch (err) {
+    console.error("Failed to handle MQTT reading:", err)
+  }
 })
 
 // GET /readings: return all readings, newest first.

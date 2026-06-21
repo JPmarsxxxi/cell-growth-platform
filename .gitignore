@@ -23,6 +23,9 @@ backend/dev.db-journal
 backend/src/generated/
 backend/uploads/
 
+# Frontend screenshot artifact
+frontend/dashboard.png
+
 # Editor / OS
 .vscode/
 .DS_Store

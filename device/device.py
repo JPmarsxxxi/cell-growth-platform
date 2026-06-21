@@ -1,20 +1,26 @@
 import base64
 import glob
+import json
 import random
 import time
 from pathlib import Path
 
 import cv2
-import requests
+import paho.mqtt.client as mqtt
 
 from image_analysis import load_image, measure_confluence, overlay_cells
 
 DEVICE_DIR = Path(__file__).parent
-BACKEND_URL = "http://localhost:3000/readings"
+MQTT_TOPIC = "mytos/readings"
+
+# Connect to the MQTT broker once; publish readings to it.
+_mqtt = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+_mqtt.connect("localhost", 1883)
+_mqtt.loop_start()
 
 WELLS = ["A6-1", "B6-1", "C6-1", "D6-1"]   # 10k density, monitored in parallel
 INTERVAL_SECONDS = 2
-PASSAGE_THRESHOLD = 35.0                    # demo value; real passaging is ~85%
+PASSAGE_THRESHOLD = 34.0                    # demo value; real passaging is ~85%
 
 
 def read_sensors() -> dict:
@@ -47,9 +53,9 @@ def build_reading(image_path, well: str) -> dict:
 
 
 def send_reading(reading: dict) -> dict:
-    response = requests.post(BACKEND_URL, json=reading)
-    response.raise_for_status()
-    return response.json()
+    """Publish a reading to the MQTT broker; the backend subscribes and stores it."""
+    _mqtt.publish(MQTT_TOPIC, json.dumps(reading))
+    return reading
 
 
 def image_series(well: str) -> list:
@@ -65,22 +71,21 @@ def stream_forever():
     cycle = 1
     while True:
         print(f"\n=== Growth cycle {cycle} ===")
-        passaged = False
         for i in range(length):
             line = []
+            due = []
             for well in WELLS:
                 saved = send_reading(build_reading(series[well][i], well=well))
                 conf = saved["confluence"]
                 line.append(f"{well} {conf:4.1f}%")
                 if conf >= PASSAGE_THRESHOLD:
-                    passaged = True
-            print("  " + "   ".join(line))
-            if passaged:
-                print(f"  >>> PASSAGE DUE (>= {PASSAGE_THRESHOLD}%) - splitting cells, resetting wells.")
-                break
+                    due.append(well)
+            tag = f"   >>> PASSAGE DUE: {', '.join(due)}" if due else ""
+            print("  " + "   ".join(line) + tag)
             time.sleep(INTERVAL_SECONDS)
+        print("  --- end of cycle: passaging all wells, resetting. ---")
+        time.sleep(INTERVAL_SECONDS * 2)
         cycle += 1
-        time.sleep(INTERVAL_SECONDS)
 
 
 if __name__ == "__main__":
