@@ -7,6 +7,7 @@ import mqtt from "mqtt"
 import { createYoga, createSchema } from "graphql-yoga"
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3"
 import { PrismaClient } from "./generated/prisma/client"
+import { wellGrowth, reproducibility, GROWTH_WINDOW_HOURS, type ReadingRow } from "./growth"
 
 // Connect to the database.
 const adapter = new PrismaBetterSqlite3({ url: process.env.DATABASE_URL! })
@@ -36,9 +37,24 @@ const yoga = createYoga({
         ph: Float!
         imageUrl: String
       }
+      type WellGrowth {
+        well: String!
+        doublingFit: Float
+        doublingTwoPoint: Float
+        points: Int!
+      }
+      type GrowthStats {
+        wells: [WellGrowth!]!
+        reproCvMean: Float
+        reproCvMax: Float
+        reproTimepoints: Int!
+        windowStart: Float!
+        windowEnd: Float!
+      }
       type Query {
-        readings: [Reading!]!
+        readings(limit: Int): [Reading!]!
         readingsByWell(well: String!): [Reading!]!
+        growthStats(windowStart: Float, windowEnd: Float): GrowthStats!
       }
     `,
     resolvers: {
@@ -46,9 +62,33 @@ const yoga = createYoga({
         timestamp: (r: { timestamp: Date }) => r.timestamp.toISOString(),
       },
       Query: {
-        readings: () => prisma.reading.findMany({ orderBy: { timestamp: "desc" } }),
+        readings: (_: unknown, args: { limit?: number }) =>
+          prisma.reading.findMany({ orderBy: { timestamp: "desc" }, take: args.limit ?? 240 }),
         readingsByWell: (_: unknown, args: { well: string }) =>
           prisma.reading.findMany({ where: { well: args.well }, orderBy: { timestamp: "asc" } }),
+        growthStats: async (_: unknown, args: { windowStart?: number; windowEnd?: number }) => {
+          // The growth window can be chosen by the client (like ADA's "specify
+          // the time range" step); fall back to the default if not given.
+          const lo = args.windowStart ?? GROWTH_WINDOW_HOURS[0]
+          const hi = args.windowEnd ?? GROWTH_WINDOW_HOURS[1]
+          // Confluence is deterministic per image, so one row per distinct image
+          // is enough - this collapses the device's repeated replay cycles.
+          const rows = (await prisma.reading.findMany({
+            distinct: ["imageUrl"],
+            where: { imageUrl: { not: null } },
+            select: { well: true, confluence: true, imageUrl: true },
+          })) as ReadingRow[]
+          const wells = [...new Set(rows.map((r) => r.well))].sort()
+          const repro = reproducibility(rows)
+          return {
+            wells: wells.map((w) => wellGrowth(w, rows.filter((r) => r.well === w), [lo, hi])),
+            reproCvMean: repro.cvMean,
+            reproCvMax: repro.cvMax,
+            reproTimepoints: repro.timepoints,
+            windowStart: lo,
+            windowEnd: hi,
+          }
+        },
       },
     },
   }),

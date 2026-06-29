@@ -11,25 +11,35 @@ stores and serves the data, and a dashboard for scientists.
 ### Layer 1 — Device (Python)
 Represents the on-premise machine. Responsibilities:
 - Load a real microscope image of the cell culture.
-- **Image analysis (computer vision):** measure confluence % — the fraction of the
-  surface covered by cells. This is the core measurement scientists care about
-  (80-90% confluence = time to passage / split the cells).
+- **Image analysis (computer vision, OpenCV):** measure confluence % — the fraction
+  of the surface covered by cells. This is the core measurement scientists care
+  about (80-90% confluence = time to passage / split the cells). Uses local texture
+  (standard deviation) + Otsu thresholding + morphology, and emits a detection overlay.
 - Read sensors: temperature (~37C), CO2 (~5%), pH (~7.4).
-- Bundle everything into a single timestamped "reading" and publish it.
+- Bundle everything into a single "reading" and publish it over MQTT.
+- **Growth analysis (`validate.py`):** offline, ADA-style analysis over the image
+  series — Savitzky-Golay smoothing, exponential doubling-time fit (plus a two-point
+  gradient) on a chosen growth window, and inter-well reproducibility (coefficient of
+  variation across replicate wells).
+- A FastAPI control service (`device_api.py`) exposes device status and pause/resume.
 
 ### Layer 2 — Backend (Node.js + TypeScript)
 Represents the cloud. Responsibilities:
-- Subscribe to device readings over MQTT.
-- Persist readings to PostgreSQL via the Prisma ORM (typed DB access).
-- Expose a GraphQL API so the frontend can query readings.
-- Validate readings (data integrity) and flag out-of-range values (alerting).
+- Subscribe to device readings over MQTT (also accepts readings over HTTP).
+- Persist readings to SQLite via the Prisma ORM (typed DB access).
+- Expose a GraphQL API (graphql-yoga) so the frontend can query readings.
+- Compute growth analysis server-side (`growth.ts`): doubling time over a
+  client-supplied window and inter-well reproducibility, exposed as `growthStats`.
+- Store cell images and serve them over HTTP.
 
 ### Layer 3 — Frontend (React + TypeScript)
 Represents the scientist's dashboard. Responsibilities:
 - Query the backend over GraphQL.
-- Show live charts of temperature, CO2, pH, and confluence over time.
-- Show the latest cell image alongside its measured confluence.
-- Surface alerts when a value leaves the safe range.
+- Show per-well cell images, confluence, a confluence trend, and the sensor readouts.
+- Show a growth-analysis panel: reproducibility plus an editable growth window and a
+  Fit / Measure (two-point) toggle that recompute doubling times live.
+- Surface alerts: a "passage due" badge and amber highlighting for out-of-range sensors.
+- Dark / light themes.
 
 ## Key design decisions
 
@@ -46,10 +56,11 @@ Represents the scientist's dashboard. Responsibilities:
 
 ## Build order
 
-1. Device image analysis (confluence from a real image)  <-- current
-2. Sensors + reading bundle
-3. Backend: Prisma + PostgreSQL + ingest
-4. MQTT wiring device -> backend
-5. GraphQL API
-6. React dashboard
-7. Reliability: heartbeat, alerting, tests
+1. Device image analysis (confluence from a real image)  ✓
+2. Sensors + reading bundle  ✓
+3. Backend: Prisma + SQLite + ingest  ✓
+4. MQTT wiring device -> backend  ✓
+5. GraphQL API  ✓
+6. React dashboard  ✓
+7. Growth analysis (doubling time, reproducibility) on device and in the dashboard  ✓
+8. Alerting (passage due, out-of-range sensors)  ✓

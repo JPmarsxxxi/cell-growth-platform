@@ -21,4 +21,5 @@ model Reading {
   co2         Float
   ph          Float
   imageUrl    String?
+  imageName   String?
 }
