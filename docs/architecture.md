@@ -17,7 +17,7 @@ Represents the on-premise machine. Responsibilities:
   (standard deviation) + Otsu thresholding + morphology, and emits a detection overlay.
 - Read sensors: temperature (~37C), CO2 (~5%), pH (~7.4).
 - Bundle everything into a single "reading" and publish it over MQTT.
-- **Growth analysis (`validate.py`):** offline, ADA-style analysis over the image
+- **Growth analysis (`validate.py`):** offline growth analysis over the image
   series — Savitzky-Golay smoothing, exponential doubling-time fit (plus a two-point
   gradient) on a chosen growth window, and inter-well reproducibility (coefficient of
   variation across replicate wells).

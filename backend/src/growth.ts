@@ -1,6 +1,6 @@
 // Growth-rate and reproducibility analysis, computed in the backend so the
 // dashboard can show doubling time and reproducibility live. This mirrors the
-// device-side ADA-style analysis (device/validate.py): pick the exponential
+// device-side growth analysis (device/validate.py): pick the exponential
 // growth window, fit in log space, and measure how tightly replicate wells agree.
 
 export interface ReadingRow {
@@ -10,7 +10,7 @@ export interface ReadingRow {
 }
 
 // Only the first hours after seeding are a clean exponential phase; after that
-// confluence plateaus. We fit the rate on this window (the ADA "pick the time
+// confluence plateaus. We fit the rate on this window (the "pick the time
 // range" step). Confluence rises ~16% -> ~28% over the first 8h.
 export const GROWTH_WINDOW_HOURS: [number, number] = [0, 8]
 

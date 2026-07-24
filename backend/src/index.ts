@@ -14,7 +14,7 @@ const adapter = new PrismaBetterSqlite3({ url: process.env.DATABASE_URL! })
 const prisma = new PrismaClient({ adapter })
 
 const app = express()
-const PORT = 3000
+const PORT = Number(process.env.PORT) || 3000
 
 // Folder where uploaded cell images are stored (stands in for cloud storage).
 const UPLOADS_DIR = path.join(__dirname, "..", "uploads")
@@ -67,8 +67,8 @@ const yoga = createYoga({
         readingsByWell: (_: unknown, args: { well: string }) =>
           prisma.reading.findMany({ where: { well: args.well }, orderBy: { timestamp: "asc" } }),
         growthStats: async (_: unknown, args: { windowStart?: number; windowEnd?: number }) => {
-          // The growth window can be chosen by the client (like ADA's "specify
-          // the time range" step); fall back to the default if not given.
+          // The growth window can be chosen by the client (the analyst specifies
+          // the time range to fit); fall back to the default if not given.
           const lo = args.windowStart ?? GROWTH_WINDOW_HOURS[0]
           const hi = args.windowEnd ?? GROWTH_WINDOW_HOURS[1]
           // Confluence is deterministic per image, so one row per distinct image
@@ -129,8 +129,8 @@ app.post("/readings", async (req, res) => {
 // MQTT: the device also publishes readings to a topic; we subscribe and store them.
 const mqttClient = mqtt.connect("mqtt://localhost:1883")
 mqttClient.on("connect", () => {
-  mqttClient.subscribe("mytos/readings")
-  console.log("Subscribed to 'mytos/readings' over MQTT")
+  mqttClient.subscribe("cells/readings")
+  console.log("Subscribed to 'cells/readings' over MQTT")
 })
 mqttClient.on("message", async (_topic, payload) => {
   try {

@@ -11,7 +11,7 @@ import paho.mqtt.client as mqtt
 from image_analysis import load_image, measure_confluence, overlay_cells
 
 DEVICE_DIR = Path(__file__).parent
-MQTT_TOPIC = "mytos/readings"
+MQTT_TOPIC = "cells/readings"
 
 # Connect to the MQTT broker once; publish readings to it.
 _mqtt = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)

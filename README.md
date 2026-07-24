@@ -1,10 +1,12 @@
-# Mytos-style Cell Culture Monitoring & Image Analysis Platform
+# Cell Culture Monitoring & Image Analysis Platform
 
 A miniature, end-to-end model of an automated cell-manufacturing system: a device
 grows cells on-site, analyses microscope images to measure growth, streams data to
 the cloud, and presents it to scientists on a dashboard.
 
 Built to explore the architecture and stack used in real cell-automation products.
+
+![The dashboard: live confluence, sensor readouts, growth analysis, and passage-due alerts across four wells](dashboard.gif)
 
 ## Architecture
 
@@ -16,7 +18,7 @@ DEVICE (Python)              BACKEND (Node + TS)            FRONTEND (React + TS
 - growth analysis:           - growth analysis:               reproducibility + doubling
   doubling time, repro CV      doubling time, inter-well CV  - passage + out-of-range alerts
 - read sensors    --MQTT-->                     --GraphQL-->  - dark / light themes
-  (temp, CO2, pH)              mytos/readings      :3000
+  (temp, CO2, pH)              cells/readings      :3000
 ```
 
 Each layer talks to the next only through a defined contract (MQTT, then GraphQL),
@@ -39,11 +41,11 @@ so the three layers can be developed and reasoned about independently.
   produces a green cell-detection overlay.
 - **`device.py`** — the streaming loop: for each well it measures confluence,
   reads simulated sensors (temp ~37 °C, CO₂ ~5 %, pH ~7.4), attaches the overlay,
-  and **publishes a reading over MQTT** (`mytos/readings`). Flags a passage when a
+  and **publishes a reading over MQTT** (`cells/readings`). Flags a passage when a
   well crosses the confluence threshold.
 - **`device_api.py`** — a FastAPI control service exposing device status and
   pause/resume, for remote operation.
-- **`validate.py`** — offline, ADA-style growth analysis over the image series:
+- **`validate.py`** — offline growth analysis over the image series:
   Savitzky-Golay smoothing, an exponential **doubling-time** fit on a chosen growth
   window (plus a two-point gradient), and **inter-well reproducibility** (the
   coefficient of variation across replicate wells). Saves
@@ -51,7 +53,7 @@ so the three layers can be developed and reasoned about independently.
 
 ## Backend (`backend/`)
 
-- Subscribes to `mytos/readings` over MQTT and stores each reading in **SQLite via
+- Subscribes to `cells/readings` over MQTT and stores each reading in **SQLite via
   Prisma**. Also accepts readings over HTTP (`POST /readings`).
 - Serves a **GraphQL API** (`/graphql`): `readings`, `readingsByWell`, and
   `growthStats(windowStart, windowEnd)`.
@@ -68,7 +70,7 @@ A live dashboard that polls the GraphQL API:
 - One card per well: latest cell image, confluence %, a confluence trend sparkline,
   and the temp / CO₂ / pH / doubling-time readouts.
 - A **growth-analysis panel** with the reproducibility figure plus controls that
-  mirror ADA: an editable growth window and a **Fit / Measure (two-point)** toggle.
+  mirror the offline analysis: an editable growth window and a **Fit / Measure (two-point)** toggle.
   Changing them re-queries and recomputes the doubling times live.
 - **Alerts:** a "passage due" badge when a well crosses the threshold, and amber
   highlighting when a sensor drifts out of its nominal range.

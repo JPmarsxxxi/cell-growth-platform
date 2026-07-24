@@ -14,7 +14,7 @@ cd backend
 npx tsx src/index.ts
 ```
 Runs on http://localhost:3000 — REST, GraphQL (/graphql), image serving, and
-subscribes to MQTT. Look for "Subscribed to 'mytos/readings' over MQTT".
+subscribes to MQTT. Look for "Subscribed to 'cells/readings' over MQTT".
 
 ## 3. Device (Python + FastAPI)
 ```

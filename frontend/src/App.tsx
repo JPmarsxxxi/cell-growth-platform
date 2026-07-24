@@ -28,7 +28,7 @@ interface GrowthStats {
   windowEnd: number
 }
 
-const BACKEND = "http://localhost:3000"
+const BACKEND = import.meta.env.VITE_BACKEND_URL ?? "http://localhost:3000"
 const PASSAGE_THRESHOLD = 34
 
 // Nominal operating ranges; readings outside these are flagged amber.
@@ -67,42 +67,99 @@ function MoonIcon() {
   )
 }
 
+// Loading / error / empty views for the data surface, so the dashboard never
+// shows a blank screen (or crashes) before readings arrive or if the API is down.
+function StateView({ variant }: { variant: "loading" | "error" | "empty" }) {
+  const copy = {
+    loading: {
+      title: "Connecting to the device",
+      sub: "Waiting for the first readings to arrive.",
+    },
+    error: {
+      title: "Can't reach the backend",
+      sub: `No response from ${BACKEND}. Start the API and the dashboard will reconnect on its own.`,
+    },
+    empty: {
+      title: "No readings yet",
+      sub: "The device hasn't streamed any wells. Start it and they'll show up here.",
+    },
+  }[variant]
+  return (
+    <div className={`state state--${variant}`} role="status">
+      {variant === "loading" ? <span className="state-spinner" /> : <CellMark />}
+      <div className="state-title">{copy.title}</div>
+      <div className="state-sub">{copy.sub}</div>
+    </div>
+  )
+}
+
 export default function App() {
   const [readings, setReadings] = useState<Reading[]>([])
   const [growth, setGrowth] = useState<GrowthStats | null>(null)
-  // Growth-fit window the user can edit (ADA's "specify the time range" step).
+  // Growth-fit window the user can edit (the analyst specifies the time range to fit).
   const [winStart, setWinStart] = useState(0)
   const [winEnd, setWinEnd] = useState(8)
-  // Which ADA method to show: "fit" (fit the window) or "measure" (two-point gradient).
+  // Which method to show: "fit" (fit the window) or "measure" (two-point gradient).
   const [method, setMethod] = useState<"fit" | "measure">("fit")
   const [theme, setTheme] = useState<"dark" | "light">("dark")
+  // Connection state for the data surface (drives loading / error / empty views).
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading")
+  // Chart colors read from the CSS design tokens so the sparkline follows the
+  // active theme instead of hardcoding hex (SVG attributes can't use var()).
+  const [chart, setChart] = useState({
+    accent: "#2dd4a7",
+    surface: "#1a1f2b",
+    border: "#2d3647",
+    text: "#e9ebf2",
+  })
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme)
+    const s = getComputedStyle(document.documentElement)
+    setChart({
+      accent: s.getPropertyValue("--accent").trim(),
+      surface: s.getPropertyValue("--surface-2").trim(),
+      border: s.getPropertyValue("--border-2").trim(),
+      text: s.getPropertyValue("--text").trim(),
+    })
   }, [theme])
 
   useEffect(() => {
+    let cancelled = false
     const fetchReadings = async () => {
-      const res = await fetch(`${BACKEND}/graphql`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          query: `{
-            readings(limit: 240) { id timestamp well confluence temperature co2 ph imageUrl }
-            growthStats(windowStart: ${winStart}, windowEnd: ${winEnd}) {
-              reproCvMean reproCvMax reproTimepoints windowStart windowEnd
-              wells { well doublingFit doublingTwoPoint points }
-            }
-          }`,
-        }),
-      })
-      const json = await res.json()
-      setReadings(json.data.readings as Reading[])
-      setGrowth(json.data.growthStats as GrowthStats)
+      try {
+        const res = await fetch(`${BACKEND}/graphql`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query: `{
+              readings(limit: 240) { id timestamp well confluence temperature co2 ph imageUrl }
+              growthStats(windowStart: ${winStart}, windowEnd: ${winEnd}) {
+                reproCvMean reproCvMax reproTimepoints windowStart windowEnd
+                wells { well doublingFit doublingTwoPoint points }
+              }
+            }`,
+          }),
+        })
+        if (!res.ok) throw new Error(`Backend responded ${res.status}`)
+        const json = await res.json()
+        if (json.errors?.length) throw new Error(json.errors[0].message)
+        if (cancelled) return
+        setReadings(json.data.readings as Reading[])
+        setGrowth(json.data.growthStats as GrowthStats)
+        setStatus("ready")
+      } catch {
+        // Keep the last good data on screen if we have it; only show the error
+        // view when we've never loaded. The next poll retries automatically.
+        if (!cancelled) setStatus((s) => (s === "ready" ? "ready" : "error"))
+      }
     }
     fetchReadings()
     const interval = setInterval(fetchReadings, 2000)
-    return () => clearInterval(interval)
+    return () => {
+      cancelled = true
+      clearInterval(interval)
+    }
   }, [winStart, winEnd])
 
   const wells = [...new Set(readings.map((r) => r.well))].sort()
@@ -140,6 +197,11 @@ export default function App() {
       </header>
 
       <main className="content">
+        {status === "loading" && <StateView variant="loading" />}
+        {status === "error" && <StateView variant="error" />}
+        {status === "ready" && wells.length === 0 && <StateView variant="empty" />}
+        {status === "ready" && wells.length > 0 && (
+          <>
         {growth && (
           <section className="panel">
             <div className="panel-head">
@@ -213,6 +275,7 @@ export default function App() {
               .filter((r) => r.well === well)
               .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
             const latest = series[series.length - 1]
+            if (!latest) return null
             // Chart only the most recent points so the curve stays readable.
             const chartData = series.slice(-40).map((r, i) => ({ i, confluence: r.confluence }))
             const passage = latest.confluence >= PASSAGE_THRESHOLD
@@ -247,18 +310,18 @@ export default function App() {
                       <AreaChart data={chartData} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
                         <defs>
                           <linearGradient id="confFill" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#2dd4a7" stopOpacity={0.35} />
-                            <stop offset="100%" stopColor="#2dd4a7" stopOpacity={0} />
+                            <stop offset="0%" stopColor={chart.accent} stopOpacity={0.35} />
+                            <stop offset="100%" stopColor={chart.accent} stopOpacity={0} />
                           </linearGradient>
                         </defs>
                         <YAxis domain={[0, 100]} hide />
                         <Tooltip
                           contentStyle={{
-                            background: "#1a1f2b",
-                            border: "1px solid #2d3647",
+                            background: chart.surface,
+                            border: `1px solid ${chart.border}`,
                             borderRadius: 8,
                             fontSize: 12,
-                            color: "#e9ebf2",
+                            color: chart.text,
                           }}
                           labelFormatter={() => ""}
                           formatter={(v: number) => [`${v}%`, "confluence"]}
@@ -266,7 +329,7 @@ export default function App() {
                         <Area
                           type="monotone"
                           dataKey="confluence"
-                          stroke="#2dd4a7"
+                          stroke={chart.accent}
                           strokeWidth={2}
                           fill="url(#confFill)"
                           isAnimationActive={false}
@@ -304,6 +367,8 @@ export default function App() {
             )
           })}
         </div>
+          </>
+        )}
       </main>
     </>
   )

@@ -17,6 +17,7 @@
   --amber-soft: rgba(246, 179, 82, 0.14);
   --topbar-bg: rgba(10, 12, 16, 0.7);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 30px -16px rgba(0, 0, 0, 0.7);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
 
   --font-sans: "Inter", system-ui, "Segoe UI", Roboto, sans-serif;
   --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
@@ -41,6 +42,7 @@
   --amber-soft: rgba(191, 125, 31, 0.14);
   --topbar-bg: rgba(255, 255, 255, 0.75);
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 12px 28px -18px rgba(16, 24, 40, 0.35);
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.10);
 }
 
 * {
@@ -286,7 +288,7 @@ body {
 .segmented button.active {
   background: var(--surface-3);
   color: var(--text);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--shadow-sm);
 }
 
 /* Window field */
@@ -501,4 +503,69 @@ body {
   color: var(--text-dim);
   text-transform: uppercase;
   letter-spacing: 0.5px;
+}
+
+/* ---------- Data-surface states (loading / error / empty) ---------- */
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 340px;
+  text-align: center;
+}
+
+.state svg {
+  color: var(--text-dim);
+  opacity: 0.7;
+}
+
+.state--error svg {
+  color: var(--amber);
+  opacity: 1;
+}
+
+.state-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.state-sub {
+  font-size: 13px;
+  color: var(--text-muted);
+  max-width: 360px;
+  line-height: 1.5;
+}
+
+.state-spinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2.5px solid var(--border-2);
+  border-top-color: var(--accent);
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Respect users who prefer less motion: neutralize the pulse, spinner, and
+   hover transforms rather than animating them. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .card:hover {
+    transform: none;
+  }
 }

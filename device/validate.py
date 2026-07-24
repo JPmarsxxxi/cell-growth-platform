@@ -13,8 +13,9 @@ WELLS = ["A6-1", "B6-1", "C6-1", "D6-1"]
 
 # Hand-picked exponential growth phase. Confluence rises cleanly from ~16% to
 # ~28% over the first 8 hours, then plateaus, so we fit the rate on 0-8h only.
-# This mirrors ADA, where the scientist selects the time range to fit rather
-# than letting the software guess it (which is what broke on the full curve).
+# This follows standard bioprocess practice, where the scientist selects the
+# time range to fit rather than letting the software guess it (which is what
+# broke on the full curve).
 GROWTH_WINDOW_HOURS = (0, 8)
 
 
@@ -35,7 +36,7 @@ def measure_well(well: str):
 
 def smooth(values: np.ndarray) -> np.ndarray:
     """Savitzky-Golay smoothing to reduce per-image measurement noise before
-    fitting (the same denoising step ADA applies to optical-density curves)."""
+    fitting (a standard denoising step for noisy growth-curve data)."""
     if len(values) < 5:
         return values
     window = min((len(values) // 2) * 2 - 1, 7)       # odd, <= len, capped at 7
@@ -47,7 +48,7 @@ def growth_metrics(hours: np.ndarray, confluence: np.ndarray,
                    window=GROWTH_WINDOW_HOURS):
     """Specific growth rate and doubling time from the exponential phase.
 
-    Following ADA, the growth phase is selected by hand (a fixed time window)
+    By convention, the growth phase is selected by hand (a fixed time window)
     instead of being guessed automatically. During exponential growth
     C(t) = C0 * exp(mu * t), so ln(C) is linear in time and the slope of ln(C)
     vs t is the specific growth rate mu; doubling time = ln(2) / mu.
@@ -69,7 +70,7 @@ def growth_metrics(hours: np.ndarray, confluence: np.ndarray,
 
 def two_point_doubling(hours: np.ndarray, confluence: np.ndarray,
                        window=GROWTH_WINDOW_HOURS):
-    """ADA's 'Measure' tool: the gradient between just two points, no fit.
+    """Two-point 'Measure' method: the gradient between just two points, no fit.
 
     We take the first and last point inside the growth window and read the
     log-space slope between only those two: mu = (ln C2 - ln C1) / (t2 - t1),
@@ -132,7 +133,7 @@ print(f"\nInter-well reproducibility ({len(WELLS)} replicate wells, "
 print(f"  confluence CV across wells: mean {cv_t.mean():.1f}%, "
       f"max {cv_t.max():.1f}%")
 
-# Growth rate from the hand-picked 0-8h window. Report both ADA methods (Fit
+# Growth rate from the hand-picked 0-8h window. Report both methods (Fit
 # and the two-point Measure gradient) with their spread across wells.
 fit_td = np.array([m["doubling"] for *_, m in series.values()
                    if m["doubling"] is not None and np.isfinite(m["doubling"])])
